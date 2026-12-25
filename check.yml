@@ -1,0 +1,50 @@
+name: Check Volleyball Legends codes
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+    inputs:
+      test_message:
+        description: Send current codes as a test (pings the role)
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: check-codes
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Confirm seen.json can be saved
+        run: git push --dry-run
+      - run: node check.js
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          DISCORD_ROLE_ID: ${{ secrets.DISCORD_ROLE_ID }}
+          TEST_MESSAGE: ${{ inputs.test_message }}
+      - name: Commit seen.json if changed
+        run: |
+          if [ -n "$(git status --porcelain -- seen.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add seen.json
+            git commit -m "chore: update seen codes"
+            for attempt in 1 2 3; do
+              git pull --rebase && git push && exit 0
+              sleep 5
+            done
+            exit 1
+          fi
